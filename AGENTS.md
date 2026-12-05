@@ -48,7 +48,7 @@
 
 ## 3. BookConverter固有の規約
 
-- **採用技術**: PowerShell 7.6（Windows）+ BAT。AVIF変換は既存の `avifenc`、必要時に `dwebp`、アーカイブ展開は当面現行のWinRAR利用を継続する。テスト素材生成用のPythonは製品の実行時依存ではない。
+- **採用技術**: PowerShell 7.6 LTS / 7.7以降の7.x安定版（Windows）+ BAT。AVIF変換は既存の `avifenc`、必要時に `dwebp`、アーカイブ展開は当面現行のWinRAR利用を継続する。テスト素材生成用のPythonは製品の実行時依存ではない。
 - **UIはCUIのまま**。無骨で実用的なコンソール表示とし、巻数・工程・ページ数・ログ・終了集計が分かることを優先する。Tauri/Rust/Reactへの移植、凝ったGUI、単一EXE化は現在の目標に含まない。
 - AVIFエンコード設定と品質探索は現行の動作を維持する。速度最適化や外部ツール変更は**ベンチマークと資料更新の後に**別PRで検討する。
 - ZIP / CBZ / RAR / 画像フォルダ / 画像主体EPUBの仕様、命名、60MiBの判定、70MiB目標、品質探索、順序、警告などは `DOCS/DEVELOPMENT_PLAN.md` に従う。改善のために変更するならまず文書とテストを更新する。

@@ -13,12 +13,12 @@ WebPは全ページをCPU変換して別の `webp変換cbz` に保存する。
 
 **BookConverterは現行PowerShell + BATの変換処理を維持し、CUIの操作性・進捗・結果表示を最小限の変更で改善する。**
 
-- **2026-10-22 現行入口（最優先）**: 変換の入口は`Convert-Manga.bat`（漫画）と`Convert-Manga-Magazine.bat`（雑誌）の2種類のみ。**両方Hybrid固定**でGPU12プロセス＋CPU本変換4プロセス、品質探索はGPU主体＋CPU3ページ校正（既定`CpuProbeWorkers=0`）。Windows Terminal上のPowerShell 7.6起動を維持。旧CPU単独・GPU単独・Legacy変換モード、旧並列入力の実装、3つの旧変換BATは撤去する。GPU用FFmpeg・CPU用avifenc・WebPデコードの各機能はHybridに必須なので保持。
+- **2026-10-22 現行入口（最優先）**: 変換の入口は`Convert-Manga.bat`（漫画）と`Convert-Manga-Magazine.bat`（雑誌）の2種類のみ。**両方Hybrid固定**でGPU12プロセス＋CPU本変換4プロセス、品質探索はGPU主体＋CPU3ページ校正（既定`CpuProbeWorkers=0`）。Windows Terminal上の対応する最新版のPowerShell 7.x安定版起動を維持。旧CPU単独・GPU単独・Legacy変換モード、旧並列入力の実装、3つの旧変換BATは撤去する。GPU用FFmpeg・CPU用avifenc・WebPデコードの各機能はHybridに必須なので保持。
 - **既存の歴史的なベンチマーク/Phase 0記録**は資料として残すが、本文で「CPU版/旧GPU版」などに言及している過去の仕様は現在の実装には適用しない。現在の仕様はこの節と`HYBRID_AVIF.md`を優先する。
-- **採用技術**: PowerShell 7.6（Windows）を主処理とし、既存のBATによるドラッグ＆ドロップ起動を継続する。
-- **Windows Terminalで起動**: 漫画・雑誌のHybrid変換BAT 2種類はExplorerのドラッグ＆ドロップをそのまま受付け、短命なBAT/Powershellランチャー経由で `wt.exe -w new new-tab` を使って**新規Windows Terminalウィンドウ**内にPowerShell 7.6の変換処理を開始する。CMDウィンドウは起動用のみで変換UIには使わない。Windows Terminalの既定プロファイルには依存せず、`pwsh.exe`を明示実行する。変換完了後は従来どおり同じPowerShellで次の入力待ち。
+- **採用技術**: PowerShell 7.6 LTS / 7.7以降の7.x安定版（Windows）を主処理とし、既存のBATによるドラッグ＆ドロップ起動を継続する。
+- **Windows Terminalで起動**: 漫画・雑誌のHybrid変換BAT 2種類はExplorerのドラッグ＆ドロップをそのまま受付け、短命なBAT/Powershellランチャー経由で `wt.exe -w new new-tab` を使って**新規Windows Terminalウィンドウ**内に選択したPowerShell 7.xの変換処理を開始する。CMDウィンドウは起動用のみで変換UIには使わない。Windows Terminalの既定プロファイルには依存せず、`pwsh.exe`を明示実行する。変換完了後は従来どおり同じPowerShellで次の入力待ち。
 - **入力保持/安全性**: 漫画/雑誌の入口をBATごとに保持し、複数ドラッグパス・日本語・空白・アンパサンド・セミコロン・シングルクォート・PowerShell特殊文字を**文字列引数**として保持する。Windows Terminalへ渡すコマンドはUTF-16LEの`-EncodedCommand`にして、外部のファイル名やURLを`wt.exe`コマンドとして解釈させない。開始後に同じデータをコピー/移動しない。
-- **依存/エラー**: `wt.exe`（Windows Terminalのアプリ実行エイリアス）とPowerShell 7.6を起動前に確認し、どちらかがなければ説明を表示して中止する。Windows Terminalがない場合にCMDへ黙って切り替えない。ExplorerがBATを起動する際にはWindowsの仕様上、短時間CMDウィンドウが開く可能性がある。Updater BATは既存のままで、変換BAT以外を変更しない。
+- **依存/エラー**: `wt.exe`（Windows Terminalのアプリ実行エイリアス）とPowerShell 7.6を起動前に確認し、どちらかがなければ説明を表示して中止する。Windows Terminalがない場合にCMDへ黙って切り替えない。ExplorerがBATを起動する際にはWindowsの仕様上、短時間CMDウィンドウが開く可能性がある。更新BATも共通検出を使う。
 - **検証**: 発行する`wt`引数・PowerShellコードを副作用なしのヘルパーで生成してPowerShell 7.6 Windows CIで検証。2つのBATのモード分離、複数引数・各種危険文字・プロセス引数エスケープ・UTF-16エンコード/復元、起動後の例外・環境依存エラー案内、既存CBZ/EPUBテストを実行する。GUIを伴う実際のExplorerドロップ/Terminal新窓表示はWindows実機で目視確認する。
 AVIF変換は既存の `avifenc`、必要なWebPデコードは `dwebp`、非EPUBアーカイブの展開は当面既存のWinRAR利用を前提とする。
 - **非採用**: Rust/Tauri/React/TypeScript/Tailwindへの移植、WebViewを使うGUI、凝ったダッシュボード、アプリの全面リライト、EXE化は**現計画から外す**。技術変更は実測された必要性が出たときに改めて検討する。
@@ -198,7 +198,7 @@ BookConverter (Windows)
 | **Phase 1: コード登録** | PowerShell/BATをGit管理（PR #5でマージ済み） | 第三者バイナリを含めず管理 |
 | **Phase 2: 進捗表示** | 全体・ページ進捗と結果集計（PR #5でマージ済み） | Windows CIと小型CBZスモーク成功 |
 | **Phase 3: 連続処理** | 安全なパス解釈、引数あり/なし起動、1バッチ関数と待機ループ | 2作品連続、状態初期化、異常復帰、q/exit |
-| **Phase 4: 検証・整理** | PowerShell 7.6（Windows / .NET 10）の自動テスト、資料整合、実機手順 | 最新HEADのquality成功。外部ツールE2Eと実ドロップは未確認を明記 |
+| **Phase 4: 検証・整理** | PowerShell 7.6 LTS / 7.7以降の7.x安定版（Windows）の自動テスト、資料整合、実機手順 | 最新HEADのquality成功。外部ツールE2Eと実ドロップは未確認を明記 |
 | **将来必要になった場合のみ** | AVIF速度、RAR依存の整理、配布方法の変更等を実測して再検討 | ベンチマークと具体的な問題に基づき別PRで決める |
 
 **従来の「Phase 1: Tauri雛形 → Rust移植 → GUI仕上げ → EXE化」は現在の開発予定に含めない。** GUI試作品はUI案の参考資料であり、移植の必要条件ではない。
@@ -214,7 +214,7 @@ BookConverter (Windows)
 
 ## 7. リスクと非目標
 
-- **実行環境**: PowerShell 7.6（Windows）・BAT、外部 `avifenc`/`dwebp`/WinRAR の導入・配布状態を確認する。利用条件やDLL等は無検証で同梱しない。コンソールへのファイルドロップはOS・ホスト・権限によって異なるため、**貼り付け・手入力を常に代替導線として用意**する。
+- **実行環境**: PowerShell 7.6 LTS / 7.7以降の7.x安定版（Windows）・BAT、外部 `avifenc`/`dwebp`/WinRAR の導入・配布状態を確認する。利用条件やDLL等は無検証で同梱しない。コンソールへのファイルドロップはOS・ホスト・権限によって異なるため、**貼り付け・手入力を常に代替導線として用意**する。
 - **変換安全性**: ZIP/EPUBの危険な参照パス、破損ファイル、同名出力の競合、例外・中断時の未完成ファイルに注意する。対策が不足していれば別PRでテストを先行させる。
 - **表示上の正確性**: AVIFのサンプル品質探索と本変換を混同せず、実際に測れていない項目を進捗に利用しない。
 - **非目標**: Tauri/Rust移植、WebベースGUI、ライブラリ/表紙一覧、インストーラー、無条件の単一EXE化、OCR、作品メタデータ自動取得、クラウド/Kavita連携。既存のCBZ変換に不要な機能を増やさない。
