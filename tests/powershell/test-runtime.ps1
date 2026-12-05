@@ -92,4 +92,3 @@ try {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 }
 Write-Host "PASS: Windows PowerShell $($PSVersionTable.PSVersion) / .NET $([Environment]::Version), BATs, benchmark, UTF-8 JSON"
-
