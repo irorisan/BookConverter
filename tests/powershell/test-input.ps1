@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
-if (-not $IsWindows -or $PSVersionTable.PSVersion.Major -ne 7 -or $PSVersionTable.PSVersion.Minor -ne 6) { throw 'Requires Windows PowerShell 7.6' }
+. (Join-Path $PSScriptRoot '../../scripts/BookConverter-Runtime.ps1')
+Assert-BookConverterRuntime
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $root 'scripts\Convert-Manga-Input.ps1')
 function Assert-Paths {

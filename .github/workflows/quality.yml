@@ -7,8 +7,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  quality:
-    name: quality
+  runtime:
+    name: PowerShell ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['7.6.10', '7.7.0']
     runs-on: windows-latest
     permissions:
       contents: read
@@ -17,11 +21,11 @@ jobs:
         uses: actions/checkout@v4
 
       # The runner's preinstalled shell only bootstraps this pinned distribution.
-      - name: Install PowerShell 7.6.5
+      - name: Install PowerShell ${{ matrix.version }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '7.6.5'
+          $version = '${{ matrix.version }}'
           $asset = "PowerShell-$version-win-x64.zip"
           $release = "https://github.com/PowerShell/PowerShell/releases/download/v$version"
           $archive = Join-Path $env:RUNNER_TEMP $asset
@@ -39,13 +43,14 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath $destination
           $destination | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "BOOKCONVERTER_CI_PWSH=$destination" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "BOOKCONVERTER_PWSH=$destination\pwsh.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Verify installed runtime and entrypoints
         shell: pwsh
         run: |
-          if ($PSVersionTable.PSVersion -ne [version]'7.6.5' -or $PSHOME -ne $env:BOOKCONVERTER_CI_PWSH -or
+          if ($PSVersionTable.PSVersion -ne [version]'${{ matrix.version }}' -or $PSHOME -ne $env:BOOKCONVERTER_CI_PWSH -or
               (Get-Command pwsh.exe).Source -ne (Join-Path $PSHOME 'pwsh.exe')) {
-            throw 'CI must use the explicitly installed PowerShell 7.6.5'
+            throw 'CI must use the explicitly installed matrix PowerShell'
           }
           ./tests/powershell/test-runtime.ps1
 
@@ -82,6 +87,10 @@ jobs:
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-hybrid-entrypoints.ps1
 
+      - name: Smoke test real BAT runtime dispatch and exit forwarding
+        shell: pwsh
+        run: python tests/powershell/smoke_runtime_launcher.py
+
       - name: Validate Windows Terminal BAT launcher and literal paths
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-terminal-launch.ps1
@@ -90,11 +99,11 @@ jobs:
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-banner.ps1
 
-      - name: Validate PowerShell 7.6 syntax and progress helpers
+      - name: Validate PowerShell 7.x syntax and progress helpers
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-progress.ps1
 
-      - name: Validate NVENC AVIF parameters and PowerShell 7.6 syntax
+      - name: Validate NVENC AVIF parameters and PowerShell 7.x syntax
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-gpu.ps1
 
@@ -114,11 +123,11 @@ jobs:
         shell: pwsh
         run: python tests/powershell/smoke_cbz.py
 
-      - name: Validate literal input handling and UTF-8 in PowerShell 7.6
+      - name: Validate literal input handling and UTF-8 in PowerShell 7.x
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-input.ps1
 
-      - name: Smoke test continuous batches through BAT in PowerShell 7.6
+      - name: Smoke test continuous batches through BAT in PowerShell 7.x
         shell: pwsh
         run: python tests/powershell/smoke_continuous.py
 
@@ -134,7 +143,7 @@ jobs:
         shell: pwsh
         run: python tests/powershell/smoke_modes.py
 
-      - name: Validate concurrent GPU and CPU quality probes on PowerShell 7.6
+      - name: Validate concurrent GPU and CPU quality probes on PowerShell 7.x
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-concurrent-quality.ps1
 
@@ -150,7 +159,7 @@ jobs:
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-manga-split-margins.ps1
 
-      - name: Validate hybrid AVIF samples and integration on PowerShell 7.6
+      - name: Validate hybrid AVIF samples and integration on PowerShell 7.x
         shell: pwsh
         run: pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/powershell/test-hybrid.ps1
 
@@ -162,3 +171,14 @@ jobs:
           python -m pip install imageio-ffmpeg==0.6.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/powershell/smoke_webp.py
+
+  quality:
+    name: quality
+    if: always()
+    needs: runtime
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all runtime matrix checks
+        env:
+          RESULT: ${{ needs.runtime.result }}
+        run: test "$RESULT" = success

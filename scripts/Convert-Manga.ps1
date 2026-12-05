@@ -13,9 +13,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $IsWindows -or $PSVersionTable.PSVersion.Major -ne 7 -or $PSVersionTable.PSVersion.Minor -ne 6) {
-    throw 'BookConverter requires PowerShell 7.6.x on Windows (pwsh.exe).'
-}
+. (Join-Path $PSScriptRoot 'BookConverter-Runtime.ps1')
+Assert-BookConverterRuntime
 $script:ExperimentFailed=$false
 $script:CpuEncoder = $null
 $script:HybridCpuQuality = 95

@@ -29,25 +29,37 @@ $current=Join-Path $PSHOME 'pwsh.exe'
 $info=Get-BookConverterPowerShellInfo $current
 Assert ($info.Version -eq $PSVersionTable.PSVersion.ToString()) 'Probe version mismatch'
 Assert ($null -eq (Get-BookConverterPowerShellInfo (Join-Path $repo 'missing.exe'))) 'Missing executable accepted'
+Assert ($null -eq (Get-BookConverterPowerShellInfo $current -TimeoutMilliseconds 1)) 'Timed-out probe was accepted'
 $oldOverride=$env:BOOKCONVERTER_PWSH
+$oldPath=$env:PATH
 try{
     $env:BOOKCONVERTER_PWSH=$null
     $found=Resolve-BookConverterPowerShell -CandidatePaths @('C:\missing\pwsh.exe',$current,$current)
     Assert ($found.Path -eq $current) 'Broken/duplicate candidates affected selection'
+    # Probe an actual unsupported executable ahead of a supported one.
+    $legacy=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    $found=Resolve-BookConverterPowerShell -CandidatePaths @($legacy,$current)
+    Assert ($found.Path -eq $current) 'Unsupported first candidate hid supported pwsh'
+    $env:PATH='C:\missing\old-pwsh;'+$PSHOME+';'+$oldPath
+    Assert (@(Get-BookConverterPowerShellPaths) -contains $current) 'PATH/PSHOME discovery lost current executable'
     $env:BOOKCONVERTER_PWSH=$current
     Assert ((Resolve-BookConverterPowerShell).Path -eq $current) 'Explicit path ignored'
     # Detection must work in the system 5.1 host, without running product code in it.
     $legacy=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
     $helper=(Join-Path $repo 'scripts/BookConverter-Runtime.ps1').Replace("'","''")
-    $code=". '$helper'; (Resolve-BookConverterPowerShell).Path"
+    $code="`$ProgressPreference='SilentlyContinue'; . '$helper'; (Resolve-BookConverterPowerShell).Path"
     $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
     $actual=& $legacy -NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded
     Assert ($LASTEXITCODE -eq 0 -and $actual -eq $current) '5.1 bootstrap discovery failed'
+    $env:BOOKCONVERTER_PWSH=$legacy
+    $failed=$false
+    try{Resolve-BookConverterPowerShell | Out-Null}catch{$failed=$true}
+    Assert $failed 'Windows PowerShell 5.1 explicitly accepted'
     $env:BOOKCONVERTER_PWSH='C:\missing\pwsh.exe'
     $failed=$false
     try{Resolve-BookConverterPowerShell | Out-Null}catch{$failed=$true}
     Assert $failed 'Invalid explicit path silently fell back'
-}finally{$env:BOOKCONVERTER_PWSH=$oldOverride}
+}finally{$env:BOOKCONVERTER_PWSH=$oldOverride;$env:PATH=$oldPath}
 foreach($bat in Get-ChildItem -LiteralPath $repo -Filter '*.bat'){
     $text=[IO.File]::ReadAllText($bat.FullName)
     Assert ($text.Contains('%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe')) "BAT must use system detection host: $bat"

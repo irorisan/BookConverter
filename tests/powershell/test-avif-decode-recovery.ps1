@@ -26,7 +26,7 @@ exit 0
         $script:decoderCommandCount++
         return ('-NoLogo -NoProfile -NonInteractive -File "{0}" "{1}" "{2}"' -f $fakeDecoder,$InputPath,$OutputPath)
     }
-    $pwsh=(Get-Command pwsh.exe -ErrorAction Stop).Source
+    $pwsh=(Join-Path $PSHOME 'pwsh.exe')
     $paths=[string[]]@('C:\test\正常 01.avif','C:\test\bad_02.avif','C:\test\absent_03.avif','C:\test\good_04.avif')
     $failed=[string[]]@(Invoke-CpuVerifyAvifSamples -Paths $paths -Avifdec $pwsh `
         -ScratchDir $temp -TimeoutSeconds 30 -ReturnFailedPaths)

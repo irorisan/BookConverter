@@ -1,14 +1,13 @@
 #requires -Version 7.6
-# BookConverter personal main-branch updater (PowerShell 7.6 on Windows).
+# BookConverter personal main-branch updater (stable PowerShell 7.6+ / 7.x on Windows).
 # Run via Update-BookConverter.bat in the BookConverter root.
 # Replaces GitHub-managed files, never touches tools/, .git/, or manga input/output.
 
 param([string]$ArchivePath = '')
 
 $ErrorActionPreference = 'Stop'
-if (-not $IsWindows -or $PSVersionTable.PSVersion.Major -ne 7 -or $PSVersionTable.PSVersion.Minor -ne 6) {
-    throw 'BookConverter requires PowerShell 7.6.x on Windows (pwsh.exe).'
-}
+. (Join-Path $PSScriptRoot 'BookConverter-Runtime.ps1')
+Assert-BookConverterRuntime
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $archiveUrl = 'https://github.com/irorisan/BookConverter/archive/refs/heads/main.zip'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('BookConverterUpdate_' + [guid]::NewGuid().ToString('N'))
@@ -37,7 +36,13 @@ try {
         'Update-BookConverter.bat',
         'scripts\Convert-Manga.ps1',
         'scripts\GPU-Functions.ps1',
-        'scripts\Update-BookConverter.ps1'
+        'scripts\Update-BookConverter.ps1',
+        'MangaSplit.bat',
+        'scripts\MangaSplit.ps1',
+        'scripts\Start-BookConverter.ps1',
+        'scripts\Start-BookConverter-Terminal.ps1',
+        'scripts\BookConverter-TerminalLaunch.ps1',
+        'scripts\BookConverter-Runtime.ps1'
     )) {
         if (-not (Test-Path -LiteralPath (Join-Path $source $mandatory) -PathType Leaf)) {
             throw "Invalid GitHub main archive: missing $mandatory. No local files updated."

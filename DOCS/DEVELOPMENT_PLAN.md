@@ -1,5 +1,7 @@
 # BookConverter — PowerShell CUI改修計画
 
+実行環境・検出・更新の正本は[実行環境仕様](./POWERSHELL_7_6.md)。PowerShell 7.6 LTSと7.7以降の7.x安定版を対象とし、旧版からの初回移行も同資料に従う。
+
 起動時のAVIF/WebP選択は [画像形式仕様](./ENCODING_FORMAT.md) を正本とする。
 本書の60MiB無変換とAVIFエンコード設定はAVIF選択時に適用する。
 WebPは全ページをCPU変換して別の `webp変換cbz` に保存する。
@@ -18,7 +20,7 @@ WebPは全ページをCPU変換して別の `webp変換cbz` に保存する。
 - **採用技術**: PowerShell 7.6 LTS / 7.7以降の7.x安定版（Windows）を主処理とし、既存のBATによるドラッグ＆ドロップ起動を継続する。
 - **Windows Terminalで起動**: 漫画・雑誌のHybrid変換BAT 2種類はExplorerのドラッグ＆ドロップをそのまま受付け、短命なBAT/Powershellランチャー経由で `wt.exe -w new new-tab` を使って**新規Windows Terminalウィンドウ**内に選択したPowerShell 7.xの変換処理を開始する。CMDウィンドウは起動用のみで変換UIには使わない。Windows Terminalの既定プロファイルには依存せず、`pwsh.exe`を明示実行する。変換完了後は従来どおり同じPowerShellで次の入力待ち。
 - **入力保持/安全性**: 漫画/雑誌の入口をBATごとに保持し、複数ドラッグパス・日本語・空白・アンパサンド・セミコロン・シングルクォート・PowerShell特殊文字を**文字列引数**として保持する。Windows Terminalへ渡すコマンドはUTF-16LEの`-EncodedCommand`にして、外部のファイル名やURLを`wt.exe`コマンドとして解釈させない。開始後に同じデータをコピー/移動しない。
-- **依存/エラー**: `wt.exe`（Windows Terminalのアプリ実行エイリアス）とPowerShell 7.6を起動前に確認し、どちらかがなければ説明を表示して中止する。Windows Terminalがない場合にCMDへ黙って切り替えない。ExplorerがBATを起動する際にはWindowsの仕様上、短時間CMDウィンドウが開く可能性がある。更新BATも共通検出を使う。
+- **依存/エラー**: `wt.exe`（Windows Terminalのアプリ実行エイリアス）と対応するPowerShell 7.xを起動前に確認し、どちらかがなければ説明を表示して中止する。Windows Terminalがない場合にCMDへ黙って切り替えない。ExplorerがBATを起動する際にはWindowsの仕様上、短時間CMDウィンドウが開く可能性がある。更新BATも共通検出を使う。
 - **検証**: 発行する`wt`引数・PowerShellコードを副作用なしのヘルパーで生成してPowerShell 7.6 Windows CIで検証。2つのBATのモード分離、複数引数・各種危険文字・プロセス引数エスケープ・UTF-16エンコード/復元、起動後の例外・環境依存エラー案内、既存CBZ/EPUBテストを実行する。GUIを伴う実際のExplorerドロップ/Terminal新窓表示はWindows実機で目視確認する。
 AVIF変換は既存の `avifenc`、必要なWebPデコードは `dwebp`、非EPUBアーカイブの展開は当面既存のWinRAR利用を前提とする。
 - **非採用**: Rust/Tauri/React/TypeScript/Tailwindへの移植、WebViewを使うGUI、凝ったダッシュボード、アプリの全面リライト、EXE化は**現計画から外す**。技術変更は実測された必要性が出たときに改めて検討する。

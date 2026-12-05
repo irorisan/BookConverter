@@ -2,13 +2,13 @@
 setlocal DisableDelayedExpansion
 chcp 65001 >nul
 
-if not exist "%~dp0scripts\Start-BookConverter-Terminal.ps1" (
+if not exist "%~dp0scripts\Start-BookConverter.ps1" (
     echo ERROR: Terminal launcher was not found in scripts.
     pause
     exit /b 1
 )
 
-pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\Start-BookConverter-Terminal.ps1" -Mode Split %*
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\Start-BookConverter.ps1" -Mode Split %*
 set "result=%ERRORLEVEL%"
 
 if not "%result%"=="0" (

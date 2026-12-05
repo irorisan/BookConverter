@@ -5,7 +5,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $script = Join-Path $repo 'scripts/MangaSplit.ps1'
 $bat = Get-Content -LiteralPath (Join-Path $repo 'MangaSplit.bat') -Raw -ErrorAction SilentlyContinue
-if (-not $bat -or $bat -notmatch 'Start-BookConverter-Terminal.ps1' -or $bat -notmatch '-Mode Split') { throw 'MangaSplit.bat Terminal entrypoint missing' }
+if (-not $bat -or $bat -notmatch 'Start-BookConverter.ps1' -or $bat -notmatch '-Mode Split') { throw 'MangaSplit.bat Terminal entrypoint missing' }
 if (-not (Test-Path -LiteralPath $script)) { throw 'MangaSplit.ps1 missing' }
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('BookSplitTest_' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($temp)
@@ -51,13 +51,13 @@ try {
     $archive=Join-Path $temp '合成 & 1.cbz'
     [IO.Compression.ZipFile]::CreateFromDirectory($source,$archive)
     $before=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-    & pwsh.exe -NoLogo -NoProfile -File $script $archive
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $archive
     Ensure ($LASTEXITCODE -eq 0) 'archive conversion failed'
     $result=Join-Path $temp '合成 & 1_裁断.cbz'
     Ensure (Test-Path -LiteralPath $result) 'result missing'
     Test-Result $result
     Ensure ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -eq $before) 'original was modified'
-    & pwsh.exe -NoLogo -NoProfile -File $script $archive $source
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $archive $source
     Ensure ($LASTEXITCODE -eq 0) 'mixed duplicate archive/folder failed'
     Ensure (Test-Path -LiteralPath (Join-Path $temp '合成 & 1_裁断 (2).cbz')) 'collision should create a unique name'
     Ensure (Test-Path -LiteralPath (Join-Path $temp 'source_裁断.cbz')) 'folder input output missing'
@@ -68,7 +68,7 @@ try {
     New-Image (Join-Path $prefixed '作品名01.png') 16 4 $true
     New-Image (Join-Path $prefixed '作品名02.png') 16 4 $false
     Copy-Item -LiteralPath (Join-Path $source 'ComicInfo.xml') -Destination $prefixed
-    & pwsh.exe -NoLogo -NoProfile -File $script $prefixed
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $prefixed
     Ensure ($LASTEXITCODE -eq 0) 'prefixed first image should be accepted'
     Test-Result (Join-Path $temp '巻名 & 表紙_裁断.cbz')
 
@@ -77,7 +77,7 @@ try {
     New-Image (Join-Path $numeric '作品名10.png') 16 4 $false
     New-Image (Join-Path $numeric '作品名2.png') 16 4 $true
     Copy-Item -LiteralPath (Join-Path $source 'ComicInfo.xml') -Destination $numeric
-    & pwsh.exe -NoLogo -NoProfile -File $script $numeric
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $numeric
     Ensure ($LASTEXITCODE -eq 0) 'first image in natural numeric order must become cover'
     Test-Result (Join-Path $temp '自然順_裁断.cbz')
 
@@ -85,7 +85,7 @@ try {
     $single=Join-Path $temp '単枚'
     [void][IO.Directory]::CreateDirectory($single)
     New-Image (Join-Path $single '002.png') 16 4 $true
-    & pwsh.exe -NoLogo -NoProfile -File $script $single
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $single
     Ensure ($LASTEXITCODE -eq 0) 'first image not named 001 should work'
     $singleExtract=Join-Path $temp 'only-output'
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $temp '単枚_裁断.cbz'),$singleExtract)
@@ -95,7 +95,7 @@ try {
     $bad=Join-Path $temp 'empty-images'
     [void][IO.Directory]::CreateDirectory($bad)
     [IO.File]::WriteAllText((Join-Path $bad 'README.txt'),'No images')
-    & pwsh.exe -NoLogo -NoProfile -File $script $bad
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $bad
     Ensure ($LASTEXITCODE -ne 0) 'image-free input should fail'
     Ensure (-not (Test-Path -LiteralPath (Join-Path $temp 'empty-images_裁断.cbz'))) 'bad input produced output'
     # The final digit run must override numbers earlier in the file name,
@@ -105,7 +105,7 @@ try {
     New-Image (Join-Path $suffix '13DL.me_Net_0002.png') 16 4 $false
     New-Image (Join-Path $suffix '99DL.me_Net_0001.png') 16 4 $true
     Copy-Item -LiteralPath (Join-Path $source 'ComicInfo.xml') -Destination $suffix
-    & pwsh.exe -NoLogo -NoProfile -File $script $suffix
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $suffix
     Ensure ($LASTEXITCODE -eq 0) 'trailing page number should override earlier digits'
     Test-Result (Join-Path $temp 'suffix first_裁断.cbz')
 
@@ -115,7 +115,7 @@ try {
     New-Image (Join-Path $gaps '13DL.me_Net_0001.png') 16 4 $true
     New-Image (Join-Path $gaps '13DL.me_Net_0004.png') 16 4 $false
     Copy-Item -LiteralPath (Join-Path $source 'ComicInfo.xml') -Destination $gaps
-    $gapOutput=& pwsh.exe -NoLogo -NoProfile -File $script $gaps 2>&1 | Out-String
+    $gapOutput=& (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $gaps 2>&1 | Out-String
     Ensure ($LASTEXITCODE -eq 0) 'gap should not prevent splitting'
     Ensure ($gapOutput -match 'Missing page number') 'missing page number warning was not printed'
     Test-Result (Join-Path $temp 'gaps_裁断.cbz')
@@ -126,7 +126,7 @@ try {
     [void][IO.Directory]::CreateDirectory($duplicate)
     New-Image (Join-Path $duplicate '13DL.me_Net_0001.png') 16 4 $true
     New-Image (Join-Path $duplicate 'different_1.png') 16 4 $false
-    & pwsh.exe -NoLogo -NoProfile -File $script $duplicate
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $duplicate
     Ensure ($LASTEXITCODE -ne 0) 'duplicate numeric suffixes must fail'
     Ensure (-not (Test-Path -LiteralPath (Join-Path $temp 'duplicates_裁断.cbz'))) 'duplicate created an output'
 
@@ -135,7 +135,7 @@ try {
     [void][IO.Directory]::CreateDirectory($mixed)
     New-Image (Join-Path $mixed 'cover.png') 16 4 $true
     New-Image (Join-Path $mixed '13DL.me_Net_0002.png') 16 4 $false
-    & pwsh.exe -NoLogo -NoProfile -File $script $mixed
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $mixed
     Ensure ($LASTEXITCODE -ne 0) 'mixed numbered and unnumbered images must fail'
     Ensure (-not (Test-Path -LiteralPath (Join-Path $temp 'mixed numbered_裁断.cbz'))) 'mixed suffixes created an output'
 
@@ -145,7 +145,7 @@ try {
     New-Image (Join-Path $unnumbered 'A_cover.png') 16 4 $true
     New-Image (Join-Path $unnumbered 'B_spread.png') 16 4 $false
     Copy-Item -LiteralPath (Join-Path $source 'ComicInfo.xml') -Destination $unnumbered
-    & pwsh.exe -NoLogo -NoProfile -File $script $unnumbered
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $script $unnumbered
     Ensure ($LASTEXITCODE -eq 0) 'no suffixes should use natural-order fallback'
     Test-Result (Join-Path $temp 'unnumbered_裁断.cbz')
 

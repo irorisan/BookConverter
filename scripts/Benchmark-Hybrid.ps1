@@ -6,9 +6,8 @@ param(
     [ValidateRange(0,8)][int]$CpuProbeWorkers=0
 )
 $ErrorActionPreference='Stop'
-if (-not $IsWindows -or $PSVersionTable.PSVersion.Major -ne 7 -or $PSVersionTable.PSVersion.Minor -ne 6) {
-    throw 'BookConverter requires PowerShell 7.6.x on Windows (pwsh.exe).'
-}
+. (Join-Path $PSScriptRoot 'BookConverter-Runtime.ps1')
+Assert-BookConverterRuntime
 $source=Get-Item -LiteralPath $InputPath
 if($source.PSIsContainer){throw 'Benchmark requires one archive file'}
 if($source.Length -le 60MB){throw 'Input must exceed 60MiB to measure encoding'}
