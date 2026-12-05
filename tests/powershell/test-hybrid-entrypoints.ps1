@@ -8,7 +8,7 @@ foreach($file in @('Convert-Manga.bat','Convert-Manga-Magazine.bat')){
     $bat=Join-Path $root $file
     Check (Test-Path -LiteralPath $bat -PathType Leaf) "Missing Hybrid BAT $file"
     $src=Get-Content -LiteralPath $bat -Raw -Encoding UTF8
-    Check ($src.Contains('Start-BookConverter-Terminal.ps1')) 'Keep Windows Terminal launcher'
+    Check ($src.Contains('Start-BookConverter.ps1')) 'Keep Windows Terminal launcher'
     Check ($src.Contains('%*')) 'Keep dragged-path arguments'
     Check ($src.Contains('DisableDelayedExpansion')) 'Keep literal path safety'
 }

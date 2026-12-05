@@ -8,10 +8,8 @@ param(
 )
 $ErrorActionPreference='Stop'
 try {
-    if(-not $IsWindows -or $PSVersionTable.PSVersion.Major -ne 7 -or
-        $PSVersionTable.PSVersion.Minor -ne 6){
-        throw 'BookConverterにはWindowsとPowerShell 7.6.xが必要です。'
-    }
+    . (Join-Path $PSScriptRoot 'BookConverter-Runtime.ps1')
+    Assert-BookConverterRuntime
     $terminal=Get-Command wt.exe -CommandType Application -ErrorAction SilentlyContinue
     if($null -eq $terminal){
         throw 'Windows Terminal（wt.exe）が見つかりません。Windows Terminalをインストールし、Windowsの設定でwt.exeのアプリ実行エイリアスを有効にしてください。'
@@ -23,10 +21,10 @@ try {
     }
     . (Join-Path $PSScriptRoot 'BookConverter-TerminalLaunch.ps1')
 
-    # The launcher itself runs under the pinned PowerShell 7.6 binary.
-    # Reuse this exact executable rather than a profile name in WT settings.
-    $pwsh=Join-Path $PSHOME 'pwsh.exe'
-    $launch=New-BookConverterTerminalLaunch -MainScript $main -PowerShellPath $pwsh `
+    # Resolve even when this launcher is invoked directly.
+    # WT must receive the exact executable, independent of its default profile.
+    $runtime=Resolve-BookConverterPowerShell
+    $launch=New-BookConverterTerminalLaunch -MainScript $main -PowerShellPath $runtime.Path `
         -Mode $Mode -DroppedPaths $DroppedPaths
     $info=[Diagnostics.ProcessStartInfo]::new()
     $info.FileName=$terminal.Source

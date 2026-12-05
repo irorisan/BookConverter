@@ -8,10 +8,8 @@ param(
     [string[]]$Inputs
 )
 $ErrorActionPreference='Stop'
-if (-not $IsWindows -or $PSVersionTable.PSVersion.Major -ne 7 -or
-    $PSVersionTable.PSVersion.Minor -ne 6) {
-    throw 'Windows and PowerShell 7.6.x are required.'
-}
+. (Join-Path $PSScriptRoot 'BookConverter-Runtime.ps1')
+Assert-BookConverterRuntime
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -112,34 +112,34 @@ try{
     $regular=Join-Path $temp 'margins25'
     Write-Source $regular 8 'png'
     $hash=(Get-FileHash -LiteralPath (Join-Path $regular '13DL.me_Net_0002.png') -Algorithm SHA256).Hash
-    & pwsh.exe -NoLogo -NoProfile -File $split $regular
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $split $regular
     Assert ($LASTEXITCODE -eq 0) 'processing edge margins failed'
     Check (Join-Path $temp 'margins25_裁断.cbz') @(24,24,24) $false
     Assert ($hash -eq (Get-FileHash -LiteralPath (Join-Path $regular '13DL.me_Net_0002.png') -Algorithm SHA256).Hash) 'source was modified'
 
     $jpeg=Join-Path $temp 'jpeg-margins'
     Write-Source $jpeg 8 'jpg'
-    & pwsh.exe -NoLogo -NoProfile -File $split $jpeg
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $split $jpeg
     Assert ($LASTEXITCODE -eq 0) 'JPEG processing failed'
     Check (Join-Path $temp 'jpeg-margins_裁断.cbz') @(24,24,24) $true
 
     $wide=Join-Path $temp 'wide44'
     Write-Source $wide 14 'png'
-    & pwsh.exe -NoLogo -NoProfile -File $split $wide
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $split $wide
     Assert ($LASTEXITCODE -eq 0) 'wide margin processing failed'
     # 14px of a 32px half-page (about 44%) is still under the 45% cap.
     Check (Join-Path $temp 'wide44_裁断.cbz') @(18,18,18) $false
 
     $blank=Join-Path $temp 'blank'
     Write-Blank $blank
-    & pwsh.exe -NoLogo -NoProfile -File $split $blank
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $split $blank
     Assert ($LASTEXITCODE -eq 0) 'blank page processing failed'
     $widths=@(Get-Widths (Join-Path $temp 'blank_裁断.cbz'))
     Assert (($widths -join ',') -eq '32,32,32') "blank pages must keep their width: $($widths -join ',')"
 
     $scanned=Join-Path $temp 'scanned'
     Write-Scanned $scanned
-    & pwsh.exe -NoLogo -NoProfile -File $split $scanned
+    & (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -File $split $scanned
     Assert ($LASTEXITCODE -eq 0) 'scanned margin processing failed'
     # Content 150px plus the 2px safety cushion on each trimmed side.
     $widths=@(Get-Widths (Join-Path $temp 'scanned_裁断.cbz'))

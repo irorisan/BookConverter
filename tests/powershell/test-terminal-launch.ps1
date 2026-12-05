@@ -18,8 +18,9 @@ $modes=@{
 }
 $main=Join-Path $root 'scripts/Convert-Manga.ps1'
 foreach($mode in @('Manga','Magazine')){
-    $plan=New-BookConverterTerminalLaunch -MainScript $main -PowerShellPath 'C:\Program Files\PowerShell\7\pwsh.exe' -Mode $mode -DroppedPaths $paths
+    $plan=New-BookConverterTerminalLaunch -MainScript $main -PowerShellPath 'C:\Program Files\PowerShell\7.7 custom\pwsh.exe' -Mode $mode -DroppedPaths $paths
     Assert-Eq $plan.FileName 'wt.exe' 'wt executable'
+    Assert-Eq $plan.Arguments[5] 'C:\Program Files\PowerShell\7.7 custom\pwsh.exe' 'WT must receive exact exe'
     Assert-Eq $plan.Arguments[0] '-w' 'must open a dedicated window'
     Assert-Eq $plan.Arguments[1] 'new' 'new window required'
     Assert-Eq $plan.Arguments[2] 'new-tab' 'terminal tab required'
@@ -51,8 +52,8 @@ param(
 } | ConvertTo-Json -Depth 8 -Compress
 '@
         [IO.File]::WriteAllText($receiver,$receiverContent,[Text.UTF8Encoding]::new($false))
-        $testPlan=New-BookConverterTerminalLaunch -MainScript $receiver -PowerShellPath 'pwsh.exe' -Mode $mode -DroppedPaths $paths
-        $actualJson=& pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand $testPlan.Arguments[-1]
+        $testPlan=New-BookConverterTerminalLaunch -MainScript $receiver -PowerShellPath (Join-Path $PSHOME 'pwsh.exe') -Mode $mode -DroppedPaths $paths
+        $actualJson=& (Join-Path $PSHOME 'pwsh.exe') -NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand $testPlan.Arguments[-1]
         Assert-Eq $LASTEXITCODE 0 'Encoded child command failed'
         $actual=$actualJson | ConvertFrom-Json
         Assert-Eq $actual.Paths.Count $paths.Count "Input argument count differs for $mode"
@@ -63,15 +64,15 @@ param(
 
 foreach($name in @('Convert-Manga.bat','Convert-Manga-Magazine.bat')){
     $bat=Get-Content -LiteralPath (Join-Path $root $name) -Raw -Encoding utf8
-    Assert ($bat.Contains('Start-BookConverter-Terminal.ps1')) "BAT does not hand off to Windows Terminal: $name"
+    Assert ($bat.Contains('Start-BookConverter.ps1')) "BAT does not hand off to Windows Terminal: $name"
     Assert ($bat.Contains('%*')) "BAT lost drag-and-drop arguments: $name"
     Assert ($bat.Contains('DisableDelayedExpansion')) "BAT delayed expansion may corrupt exclamation marks: $name"
     $expectedMode=if($name -eq 'Convert-Manga-Magazine.bat'){'Magazine'}else{'Manga'}
     Assert ($bat.Contains("-Mode $expectedMode")) "Incorrect manga/magazine launcher: $name"
 }
 $updater=Get-Content -LiteralPath (Join-Path $root 'Update-BookConverter.bat') -Raw
-Assert (-not $updater.Contains('Start-BookConverter-Terminal.ps1')) 'Updater must not be modified'
+Assert ($updater.Contains('-Mode Update')) 'Updater must use shared discovery in Update mode'
 $launcher=Get-Content -LiteralPath (Join-Path $root 'scripts/Start-BookConverter-Terminal.ps1') -Raw
 Assert ($launcher.Contains('Get-Command wt.exe')) 'Windows Terminal availability must be checked'
 Assert ($launcher.Contains('ProcessStartInfo')) 'Launch must use argument list and not CMD string interpolation'
-Write-Host 'PASS: two Hybrid BATs launched via WT, literal paths and updater unaffected'
+Write-Host 'PASS: two Hybrid BATs launched via WT, literal paths and updater separate'

@@ -2,7 +2,7 @@
 
 ## 目的と入口
 
-従来のAVIF変換用BATは変更せず、**独立した `MangaSplit.bat`** から見開き画像を裁断してCBZを作る。Windows PowerShell **7.6.x**を使用し、`scripts/MangaSplit.ps1`で処理する。AVIF変換・自動命名・容量制御は実施しない。
+従来のAVIF変換用BATは変更せず、**独立した `MangaSplit.bat`** から見開き画像を裁断してCBZを作る。Windows PowerShell **7.6以上の7.x安定版**を使用し、`scripts/MangaSplit.ps1`で処理する。AVIF変換・自動命名・容量制御は実施しない。
 
 ## 入力・出力
 

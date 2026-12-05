@@ -16,7 +16,7 @@
 - [x] 静的コードとREADMEの主要処理を照合し、期待動作をケース化する。
 - [x] 第三者作品を含まない再生成可能な合成データを用意する。
 - [x] 自動テストでフィクスチャの構造・内容・順序を検証する。
-- [ ] PowerShell 7.6（Windows / .NET 10）実機で旧スクリプトを実行し、ログ/出力と予想を照合する。
+- [ ] PowerShell 7.6 LTS / 7.7以降の7.x安定版（Windows）実機で旧スクリプトを実行し、ログ/出力と予想を照合する。
 - [ ] AVIF品質選択の時間・出力容量を計測しベースライン値を記録する。
 - [ ] WinRAR、`avifenc`、`dwebp`を含む依存環境を記録する。
 
@@ -113,5 +113,5 @@ python tests/baseline/generate_fixtures.py --out tests/baseline/_generated --lar
 - 現行スクリプトの工程（入力検出、品質探索、変換、圧縮、検証）を調べ、コンソール進捗を表示する箇所を特定する。
 - **まずDOCSを更新し、テストで現在の問題を表現してから**、PowerShell標準の進捗表示・終了サマリーを必要最小限で追加する。
 - 変換完了後に入力待機へ戻り、**同じCUIで別作品を続けて処理**できることを回帰テストに追加する。初回BAT引数/引数なし起動、引用符付き日本語パス、前回バッチからの状態初期化、エラー後の再試行、`q`/`exit`での終了を検証する。コンソールのドロップ対応はWindows実機で別途確認する。
-- `quality` にはPowerShell 7.6（Windows / .NET 10）の構文・進捗・入力と、Pythonから実BATを駆動する連続変換スモークを導入済み。`tests/baseline` のPythonテストは合成入力の構造検査。実変換検証は `tests/powershell` を参照。
+- `quality` にはPowerShell 7.6 LTS / 7.7以降の7.x安定版（Windows）の構文・進捗・入力と、Pythonから実BATを駆動する連続変換スモークを導入済み。`tests/baseline` のPythonテストは合成入力の構造検査。実変換検証は `tests/powershell` を参照。
 - Windowsで未実測の項目は残存リスクとしてPRに明記する。Phase 0の静的基準とフィクスチャは用意できているが、**Windowsでの実測結果はまだない**。

@@ -32,4 +32,4 @@ PR内の`quality`は**Windows上でDOCS検証、合成入力テスト、PowerShe
 
 **元資料**: 2026-10-20提供の `Convert-Manga-AVIF-Quality70-EPUB-Standalone.zip` 内の `Convert-Manga.ps1`、`Convert-Manga-Epub.ps1`、`Convert-Manga.bat`、README。元の配布ZIP・第三者バイナリはリポジトリに追加していない。
 
-- [PowerShell 7.6移行仕様](./POWERSHELL_7_6.md) — Windows / .NET 10、起動・文字コード・CIと削除する模擬テストの範囲。
+- [PowerShell実行環境・更新仕様](./POWERSHELL_7_6.md) — 対応7.x安定版の検出、初回移行、起動・文字コード・CI。
