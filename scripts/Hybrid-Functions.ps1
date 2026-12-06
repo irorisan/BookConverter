@@ -1,10 +1,19 @@
 # Experimental single-page process scheduler. Parent owns both queues and all entry mutations.
 function Get-HybridCpuArguments {
-    param([int]$Quality, [string]$InputPath, [string]$OutputPath)
+    param([int]$Quality, [string]$InputPath, [string]$OutputPath, [ValidateSet(420,400)][int]$Yuv=420)
     foreach ($path in @($InputPath,$OutputPath)) {
         if ($path.Contains('"')) { throw 'Invalid encoder path' }
     }
-    return ('--codec aom --yuv 420 --depth 8 -q {0} -s 6 -j 1 "{1}" "{2}"' -f $Quality,$InputPath,$OutputPath)
+    return ('--codec aom --yuv {0} --depth 8 -q {1} -s 6 -j 1 "{2}" "{3}"' -f $Yuv,$Quality,$InputPath,$OutputPath)
+}
+
+function Get-HybridCpuRetryYuv {
+    param([int]$Yuv, [int]$ExitCode, [string]$Diagnostic)
+    if ($Yuv -eq 420 -and $ExitCode -ne 0 -and
+        $Diagnostic -match 'gray ICC profile which is incompatible with the requested output format YUV \(color\)') {
+        return 400
+    }
+    return $Yuv
 }
 
 function Test-HybridAvifenc {
@@ -49,7 +58,7 @@ function Invoke-HybridEncode {
     try {
         if ($TrackProgress) { Write-MangaPageProgress -Completed 0 -Total $Entries.Count -Activity $progressActivity -Workers ($GpuWorkers + $CpuWorkers) }
         for ($i=0; $i -lt $Entries.Count; $i++) {
-            $pending.Enqueue([pscustomobject]@{Entry=$Entries[$i]; Index=$i; Backend=''; Attempts=0; InputPath=$null; OutputPath=(Join-Path $TempDir ('page_{0:D6}.avif' -f $i)); Staged=$null; Process=$null; Started=0.0; Preparing=$false})
+            $pending.Enqueue([pscustomobject]@{Entry=$Entries[$i]; Index=$i; Backend=''; Attempts=0; InputPath=$null; OutputPath=(Join-Path $TempDir ('page_{0:D6}.avif' -f $i)); Staged=$null; Process=$null; Started=0.0; Preparing=$false; CpuYuv=420; DiagnosticTask=$null})
         }
         while ($pending.Count + $fallback.Count + $ready.Gpu.Count + $ready.Cpu.Count + $running.Count -gt 0) {
             if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw 'Conversion cancelled' }
@@ -61,6 +70,8 @@ function Invoke-HybridEncode {
                 if (-not $job.Process.HasExited -and -not $timedOut) { continue }
                 if ($timedOut -and -not $job.Process.HasExited) { $job.Process.Kill(); $job.Process.WaitForExit() }
                 $code = $job.Process.ExitCode
+                $diagnostic = if ($null -ne $job.DiagnosticTask) { $job.DiagnosticTask.GetAwaiter().GetResult().Trim() } else { '' }
+                $job.DiagnosticTask=$null
                 $job.Process.Dispose(); $job.Process=$null
                 $running.RemoveAt($i)
                 $stats[$job.Backend+'Seconds'] += $elapsed
@@ -102,10 +113,17 @@ function Invoke-HybridEncode {
                         $fallback.Enqueue($job)
                         $cpuLimit=[Math]::Max(1,$CpuWorkers)
                         $stats.Retries++
-                    } elseif ($job.Attempts -lt 2) {
-                        $fallback.Enqueue($job); $stats.Retries++
-                        Write-Warning "CPU retry: $($job.Entry.EntryName)"
-                    } else { throw "CPU encode failed after retry: $($job.Entry.EntryName) (code $code, timeout $timedOut)" }
+                    } else {
+                        $retryYuv = Get-HybridCpuRetryYuv -Yuv $job.CpuYuv -ExitCode $code -Diagnostic $diagnostic
+                        if (-not $timedOut -and $retryYuv -ne $job.CpuYuv) {
+                            $job.CpuYuv=$retryYuv
+                            $fallback.Enqueue($job); $stats.Retries++
+                            Write-Warning "CPU retry (gray ICC, YUV400): $($job.Entry.EntryName)"
+                        } elseif ($job.Attempts -lt 2) {
+                            $fallback.Enqueue($job); $stats.Retries++
+                            Write-Warning "CPU retry: $($job.Entry.EntryName)"
+                        } else { throw "CPU encode failed after retry: $($job.Entry.EntryName) (code $code, timeout $timedOut) $diagnostic" }
+                    }
                 }
             }
             # GPU gets the shared FIFO first. CPU cannot reserve a fixed proportion of pages.
@@ -139,14 +157,16 @@ function Invoke-HybridEncode {
                         $info.FileName=if ($backend -eq 'Gpu') { $FFmpeg } else { $Avifenc }
                         $info.Arguments=if ($backend -eq 'Gpu') {
                             Get-GpuEncodeArguments -Quality $GpuQuality -InputPath $job.InputPath -OutputPath $job.OutputPath
-                        } else { Get-HybridCpuArguments -Quality $CpuQuality -InputPath $job.InputPath -OutputPath $job.OutputPath }
+                        } else { Get-HybridCpuArguments -Quality $CpuQuality -InputPath $job.InputPath -OutputPath $job.OutputPath -Yuv $job.CpuYuv }
                         if ($job.Preparing) {
                             $info.FileName=$Decoder
                             $info.Arguments='-quiet "{0}" -o "{1}"' -f $job.Staged,$job.InputPath
                         }
                         $info.UseShellExecute=$false; $info.CreateNoWindow=$true
+                        $info.RedirectStandardError=($backend -eq 'Cpu' -and -not $job.Preparing)
                         $p=New-Object Diagnostics.Process; $p.StartInfo=$info
                         if (-not $p.Start()) { throw 'Encoder start failed' }
+                        if ($info.RedirectStandardError) { $job.DiagnosticTask=$p.StandardError.ReadToEndAsync() }
                         $job.Process=$p; $running.Add($job); $p=$null
                         $active++
                         $stats['Peak'+$backend]=[Math]::Max($stats['Peak'+$backend],$active)
