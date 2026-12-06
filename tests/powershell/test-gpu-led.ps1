@@ -2,6 +2,7 @@
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $root 'scripts/Hybrid-GpuLed.ps1')
+. (Join-Path $root 'scripts/Convert-Manga-Resize.ps1')
 
 # No third-party encoders: keep per-page identity and observe what gets encoded.
 $script:fakeCalls=[System.Collections.Generic.List[object]]::new()
