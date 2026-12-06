@@ -186,5 +186,5 @@ function Invoke-GpuLedHybridConversion {
             return [pscustomobject]@{Entries=$trial;Quality=$newGpuQuality;Bytes=$size;Converted=$count;UnderLimit=$true}
         }
     }
-    throw 'Experimental conversion exceeded 70MiB after selective retries; no output committed'
+    throw (New-MangaCapacityException 'Experimental conversion exceeded 70MiB after selective retries; no output committed')
 }

@@ -40,6 +40,7 @@ $startupEngine = if ($EncodingFormat -eq 'WebP') { 'CPU' } else { 'HYBRID' }
 Write-MangaStartupBanner -Kind $startupKind -Engine $startupEngine -EncodingFormat $EncodingFormat
 . (Join-Path $PSScriptRoot 'Convert-Manga-Zip.ps1')
 . (Join-Path $PSScriptRoot 'WebP-Functions.ps1')
+. (Join-Path $PSScriptRoot 'Convert-Manga-Resize.ps1')
 # PowerShell 1MB means 1MiB (1,048,576 bytes).
 $CopyThresholdBytes = [long](60 * 1MB)
 $MaxTargetBytes = [long](70 * 1MB)
@@ -797,7 +798,7 @@ function Invoke-AutoSizeAvif {
         Write-Warning ('70MiB超過。追加の品質テストは行わず、Q{0}で再試行します。' -f $quality)
     }
 
-    throw 'Conversion exceeded 70MiB after size retries; no output committed'
+    throw (New-MangaCapacityException 'Conversion exceeded 70MiB after size retries; no output committed')
 }
 
 function Get-VolumeLabel {
@@ -1132,10 +1133,13 @@ function Invoke-MangaBatch {
                     }).Count -gt 0) {
                         $decoder = Find-OrInstall-Dwebp
                     }
-                    $auto = Invoke-AutoSizeAvif -Entries $entries -Encoder $encoder -Decoder $decoder `
-                        -Workers $workers -ScratchDir (Join-Path $workDir 'autotune') `
-                        -OutputName $outputName -MaxTargetBytes $MaxTargetBytes `
-                        -SampleSafetyBytes $SampleSafetyBytes -StageTimes $stageTimes -CpuProbeWorkers $selectedCpuProbeWorkers
+                    $auto = Invoke-MangaSizeFallback -Entries $entries -Encoder $encoder -ScratchDir (Join-Path $workDir 'autotune') `
+                        -OutputName $outputName -ResizeWorkers $CpuWorkers -CancelFile $CancelFile -TimeoutSeconds $EncoderTimeoutSeconds -Convert {
+                        param($Sources,$PassDir)
+                        Invoke-AutoSizeAvif -Entries $Sources -Encoder $encoder -Decoder $decoder `
+                            -Workers $workers -ScratchDir $PassDir -OutputName $outputName -MaxTargetBytes $MaxTargetBytes `
+                            -SampleSafetyBytes $SampleSafetyBytes -StageTimes $stageTimes -CpuProbeWorkers $selectedCpuProbeWorkers
+                    }
                     $entries = $auto.Entries
                     $converted = $auto.Converted
                     $winningQuality = $auto.Quality
@@ -1178,7 +1182,7 @@ function Invoke-MangaBatch {
                                 -OriginalEntries $originalEntries.ToArray() -FailedPaths $failedAvifs -MetricsDirectory $metricsDir
                             Write-Warning ("AVIF単体検証で{0}枚失敗。診断ファイル: {1}" -f $failedAvifs.Count,$evidence)
                             $plan=@(Get-AvifCpuRecoveryPlan -Entries $entries.ToArray() `
-                                -OriginalEntries $originalEntries.ToArray() -FailedPaths $failedAvifs)
+                                -OriginalEntries $auto.RecoveryEntries.ToArray() -FailedPaths $failedAvifs)
                             $cpuEntries=[System.Collections.Generic.List[object]]::new()
                             foreach ($itemToRetry in $plan) { $cpuEntries.Add($itemToRetry.Entry) }
                             Write-Warning ("元画像からCPU (avifenc q{0}) で該当{1}枚のみ再変換します。" -f $script:HybridCpuQuality,$cpuEntries.Count)

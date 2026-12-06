@@ -166,9 +166,11 @@ jobs:
       - name: Validate format selection and CPU WebP integration
         shell: pwsh
         run: |
-          pwsh.exe -NoLogo -NoProfile -File tests/powershell/test-encoding.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install imageio-ffmpeg==0.6.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ffmpeg = python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh.exe -NoLogo -NoProfile -File tests/powershell/test-encoding.ps1 -FFmpeg $ffmpeg
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/powershell/smoke_webp.py
 
