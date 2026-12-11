@@ -7,6 +7,78 @@ function Get-HybridCpuArguments {
     return ('--codec aom --yuv {0} --depth 8 -q {1} -s 6 -j 1 "{2}" "{3}"' -f $Yuv,$Quality,$InputPath,$OutputPath)
 }
 
+
+# Read only the ICC header. Do not decode pixels or guess from a filename/color count.
+function Test-HybridGrayIccHeader {
+    param([byte[]]$Bytes, [int]$Offset=0)
+    return ($Bytes.Length -ge ($Offset+40) -and
+        [Text.Encoding]::ASCII.GetString($Bytes,$Offset+16,4) -ceq 'GRAY' -and
+        [Text.Encoding]::ASCII.GetString($Bytes,$Offset+36,4) -ceq 'acsp')
+}
+
+function Get-HybridInitialCpuYuv {
+    param([string]$Path)
+    $reader=$null
+    try {
+        $reader=[IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+        $stream=$reader.BaseStream
+        $first=$reader.ReadBytes(2)
+        if ($first.Length -ne 2) { return 420 }
+        if ($first[0] -eq 255 -and $first[1] -eq 216) {
+            # JPEG ICC_PROFILE is stored in APP2; sequence 1 contains the ICC header.
+            while ($stream.Position -lt $stream.Length) {
+                if ($reader.ReadByte() -ne 255) { break }
+                do { $marker=$reader.ReadByte() } while ($marker -eq 255)
+                if ($marker -in @(0,217,218)) { break }
+                if ($marker -eq 1 -or ($marker -ge 208 -and $marker -le 215)) { continue }
+                $length=256*[int]$reader.ReadByte()+[int]$reader.ReadByte()
+                if ($length -lt 2 -or ($stream.Position+$length-2) -gt $stream.Length) { break }
+                $end=$stream.Position+$length-2
+                if ($marker -eq 226 -and $length -ge 56) {
+                    $header=$reader.ReadBytes(54)
+                    if ([Text.Encoding]::ASCII.GetString($header,0,12) -ceq "ICC_PROFILE`0" -and $header[12] -eq 1 -and $header[13] -ge 1) {
+                        if (Test-HybridGrayIccHeader -Bytes $header -Offset 14) { return 400 }
+                        return 420
+                    }
+                }
+                $stream.Position=$end
+            }
+        } elseif ($first[0] -eq 137 -and $first[1] -eq 80 -and
+            [BitConverter]::ToString($reader.ReadBytes(6)) -ceq '4E-47-0D-0A-1A-0A') {
+            # PNG iCCP precedes IDAT. Bound metadata reads and inflate just the ICC header.
+            while (($stream.Length-$stream.Position) -ge 12) {
+                $raw=$reader.ReadBytes(4)
+                $length=[long]$raw[0]*16777216+[long]$raw[1]*65536+[long]$raw[2]*256+$raw[3]
+                $type=[Text.Encoding]::ASCII.GetString($reader.ReadBytes(4))
+                if ($length -gt ($stream.Length-$stream.Position-4)) { break }
+                if ($type -ceq 'IDAT' -or $type -ceq 'IEND') { break }
+                if ($type -ceq 'iCCP') {
+                    if ($length -lt 4 -or $length -gt 1MB) { break }
+                    $body=$reader.ReadBytes([int]$length)
+                    $nul=[Array]::IndexOf($body,[byte]0)
+                    if ($nul -lt 1 -or $nul -gt 79 -or ($nul+2) -ge $body.Length -or $body[$nul+1] -ne 0) { break }
+                    $compressed=[IO.MemoryStream]::new($body,$nul+2,$body.Length-$nul-2)
+                    try {
+                        $zlib=[IO.Compression.ZLibStream]::new($compressed,[IO.Compression.CompressionMode]::Decompress)
+                        try {
+                            $profile=[byte[]]::new(40)
+                            $zlib.ReadExactly($profile,0,$profile.Length)
+                            if (Test-HybridGrayIccHeader -Bytes $profile) { return 400 }
+                        } finally { $zlib.Dispose() }
+                    } finally { $compressed.Dispose() }
+                    break
+                }
+                $stream.Position += $length+4
+            }
+        }
+    } catch {
+        # Unrecognized or damaged metadata falls back to the existing encoder diagnostics.
+    } finally {
+        if ($null -ne $reader) { $reader.Dispose() }
+    }
+    return 420
+}
+
 function Get-HybridCpuRetryYuv {
     param([int]$Yuv, [int]$ExitCode, [string]$Diagnostic)
     if ($Yuv -eq 420 -and $ExitCode -ne 0 -and
@@ -58,7 +130,7 @@ function Invoke-HybridEncode {
     try {
         if ($TrackProgress) { Write-MangaPageProgress -Completed 0 -Total $Entries.Count -Activity $progressActivity -Workers ($GpuWorkers + $CpuWorkers) }
         for ($i=0; $i -lt $Entries.Count; $i++) {
-            $pending.Enqueue([pscustomobject]@{Entry=$Entries[$i]; Index=$i; Backend=''; Attempts=0; InputPath=$null; OutputPath=(Join-Path $TempDir ('page_{0:D6}.avif' -f $i)); Staged=$null; Process=$null; Started=0.0; Preparing=$false; CpuYuv=420; DiagnosticTask=$null})
+            $pending.Enqueue([pscustomobject]@{Entry=$Entries[$i]; Index=$i; Backend=''; Attempts=0; InputPath=$null; OutputPath=(Join-Path $TempDir ('page_{0:D6}.avif' -f $i)); Staged=$null; Process=$null; Started=0.0; Preparing=$false; CpuYuv=420; CpuYuvChecked=$false; DiagnosticTask=$null})
         }
         while ($pending.Count + $fallback.Count + $ready.Gpu.Count + $ready.Cpu.Count + $running.Count -gt 0) {
             if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw 'Conversion cancelled' }
@@ -161,6 +233,10 @@ function Invoke-HybridEncode {
                                 $job.InputPath=[IO.Path]::ChangeExtension($job.Staged,'.png')
                                 $job.Preparing=$true
                             }
+                        }
+                        if ($backend -eq 'Cpu' -and -not $job.Preparing -and -not $job.CpuYuvChecked) {
+                            $job.CpuYuv=Get-HybridInitialCpuYuv -Path $job.InputPath
+                            $job.CpuYuvChecked=$true
                         }
                         $info=New-Object Diagnostics.ProcessStartInfo
                         $info.FileName=if ($backend -eq 'Gpu') { $FFmpeg } else { $Avifenc }
