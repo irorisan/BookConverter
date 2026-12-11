@@ -12,6 +12,46 @@ if ((Get-HybridCpuRetryYuv -Yuv 420 -ExitCode 1 -Diagnostic $grayError) -ne 400)
 foreach ($case in @(@(420,1,'Invalid JPEG'),@(420,0,$grayError),@(400,1,$grayError),@(420,1,''))) {
     if ((Get-HybridCpuRetryYuv -Yuv $case[0] -ExitCode $case[1] -Diagnostic $case[2]) -ne $case[0]) { throw 'Unrelated failure or current YUV400 must retain its format' }
 }
+
+# Synthetic metadata-only fixtures; no image decoding or external binaries required.
+$metadataTemp=Join-Path ([IO.Path]::GetTempPath()) ('BookConverterMetadata_'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($metadataTemp)
+try {
+    foreach ($space in @('GRAY','RGB ')) {
+        $profile=[byte[]]::new(128)
+        [Array]::Copy([Text.Encoding]::ASCII.GetBytes($space),0,$profile,16,4)
+        [Array]::Copy([Text.Encoding]::ASCII.GetBytes('acsp'),0,$profile,36,4)
+        $profile[3]=128
+        $jpeg=Join-Path $metadataTemp "$($space.Trim()).jpg"
+        $app2=[byte[]](@(255,226,0,144)+[Text.Encoding]::ASCII.GetBytes("ICC_PROFILE`0")+@(1,1)+$profile)
+        [IO.File]::WriteAllBytes($jpeg,[byte[]](@(255,216)+$app2+@(255,217)))
+        $want=if ($space -eq 'GRAY') { 400 } else { 420 }
+        if ((Get-HybridInitialCpuYuv -Path $jpeg) -ne $want) { throw "Incorrect JPEG ICC selection: $space" }
+
+        $compressed=[IO.MemoryStream]::new()
+        $zlib=[IO.Compression.ZLibStream]::new($compressed,[IO.Compression.CompressionMode]::Compress,$true)
+        try { $zlib.Write($profile,0,$profile.Length) } finally { $zlib.Dispose() }
+        $body=[byte[]](@(112,0,0)+$compressed.ToArray())
+        $compressed.Dispose()
+        $png=Join-Path $metadataTemp "$($space.Trim()).png"
+        $length=[BitConverter]::GetBytes([Net.IPAddress]::HostToNetworkOrder([int]$body.Length))
+        # PNG signature + IHDR + ICC chunk; the metadata classifier does not decode pixels.
+        $ihdr=[byte[]](@(0,0,0,13)+[Text.Encoding]::ASCII.GetBytes('IHDR')+@(0,0,0,16,0,0,0,16,8,0,0,0,0,0,0,0,0))
+        [IO.File]::WriteAllBytes($png,[byte[]](@(137,80,78,71,13,10,26,10)+$ihdr+$length+[Text.Encoding]::ASCII.GetBytes('iCCP')+$body+@(0,0,0,0)))
+        if ((Get-HybridInitialCpuYuv -Path $png) -ne $want) { throw "Incorrect PNG ICC selection: $space" }
+    }
+    foreach ($sample in @(
+        @{Name='no-icc.jpg'; Data=[byte[]](255,216,255,217)},
+        @{Name='truncated.jpg'; Data=[byte[]](255,216,255,226,0,144)},
+        @{Name='no-icc.png'; Data=[byte[]](137,80,78,71,13,10,26,10)},
+        @{Name='unknown.bin'; Data=[Text.Encoding]::ASCII.GetBytes('GRAYacsp')}
+    )) {
+        $path=Join-Path $metadataTemp $sample.Name
+        [IO.File]::WriteAllBytes($path,$sample.Data)
+        if ((Get-HybridInitialCpuYuv -Path $path) -ne 420) { throw "Unrecognized metadata must retain YUV420: $($sample.Name)" }
+    }
+} finally { Remove-Item -LiteralPath $metadataTemp -Recurse -Force }
+
 # A deterministic approximately 10% final decode sample, with both encoder backends.
 $verifyEntries = [System.Collections.Generic.List[object]]::new()
 for ($i = 0; $i -lt 243; $i++) {
@@ -89,12 +129,12 @@ if ($Avifenc -and $Avifdec) {
         [IO.File]::WriteAllBytes($gray,[byte[]]($jpg[0..1]+$app2+$jpg[2..($jpg.Length-1)]))
         $entries=@(foreach ($path in @($gray,$color)) { [pscustomobject]@{SourcePath=$path; EntryName=([IO.Path]::GetFileNameWithoutExtension($path)+'.avif'); Extension='.jpg'; Length=(Get-Item $path).Length; EncodedBy=''} })
         $result=Invoke-HybridEncode -Entries $entries -Avifenc $Avifenc -GpuQuality 70 -CpuQuality 70 -GpuWorkers 0 -CpuWorkers 2 -TempDir (Join-Path $temp 'work')
-        if ($result.CpuPages -ne 2 -or $result.Retries -ne 1) { throw 'Gray ICC must recover while color needs no retry' }
+        if ($result.CpuPages -ne 2 -or $result.Retries -ne 0 -or $result.CpuAttempts -ne 2) { throw 'Gray and color ICC fixtures must succeed on their first CPU attempt' }
         $grayInfo=(& $Avifdec --info $entries[0].SourcePath | Out-String)
         if ($LASTEXITCODE -ne 0 -or $grayInfo -notmatch 'YUV400' -or $grayInfo -notmatch 'ICC Profile\s*:\s*Present') { throw 'Gray AVIF must decode with ICC retained' }
         $colorInfo=(& $Avifdec --info $entries[1].SourcePath | Out-String)
         if ($LASTEXITCODE -ne 0 -or $colorInfo -notmatch 'YUV420') { throw 'Color AVIF must retain YUV420' }
-        Write-Host 'PASS: real libavif gray ICC recovery and color YUV420'
+        Write-Host 'PASS: real libavif gray ICC first-pass selection and color YUV420'
     } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
 }
 Write-Host 'PASS: deterministic AVIF samples, encoder coverage, quality/final verification integration'
