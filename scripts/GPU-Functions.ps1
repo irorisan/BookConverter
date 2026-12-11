@@ -17,7 +17,44 @@ function Get-GpuEncodeArguments {
     )
     $cq = Convert-GpuQualityToCq -Quality $Quality
     # Explicit AVIF muxer; p7 is the fixed high-quality preset for GPU mode.
-    return ('-hide_banner -loglevel error -nostdin -y -i "{0}" -c:v av1_nvenc -rc vbr -cq {1} -b:v 0 -preset p7 -tune hq -pix_fmt yuv420p -frames:v 1 -f avif "{2}"' -f $InputPath, $cq, $OutputPath)
+    return ('-hide_banner -loglevel error -nostdin -y -i "{0}" -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:white,setsar=1" -c:v av1_nvenc -rc vbr -cq {1} -b:v 0 -preset p7 -tune hq -pix_fmt yuv420p -frames:v 1 -f avif "{2}"' -f $InputPath, $cq, $OutputPath)
+}
+
+# NVENC outputs must have even dimensions in the AVIF spatial-extents property.
+# Read only the known single-image muxer's metadata; skip image payload without decoding.
+function Test-GpuAvifEvenDimensions {
+    param([Parameter(Mandatory=$true)][string]$Path)
+    $stream=[IO.File]::OpenRead($Path)
+    $reader=[IO.BinaryReader]::new($stream)
+    try {
+        $limit=$stream.Length
+        foreach ($type in @('meta','iprp','ipco','ispe')) {
+            $found=$false
+            while ($stream.Position+8 -le $limit) {
+                $start=$stream.Position
+                $size=[Net.IPAddress]::NetworkToHostOrder($reader.ReadInt32())
+                $name=[Text.Encoding]::ASCII.GetString($reader.ReadBytes(4))
+                $end=$start+[long]$size
+                # FFmpeg single-image AVIF uses ordinary 32-bit box sizes.
+                if ($size -lt 8 -or $end -gt $limit) { return $false }
+                if ($name -ceq $type) {
+                    $limit=$end
+                    $found=$true
+                    break
+                }
+                $stream.Position=$end
+            }
+            if (-not $found) { return $false }
+            if ($type -eq 'meta') {
+                if ($stream.Position+4 -gt $limit) { return $false }
+                $stream.Position+=4 # FullBox version/flags
+            }
+        }
+        if ($limit-$stream.Position -ne 12 -or $reader.ReadInt32() -ne 0) { return $false }
+        $width=[Net.IPAddress]::NetworkToHostOrder($reader.ReadInt32())
+        $height=[Net.IPAddress]::NetworkToHostOrder($reader.ReadInt32())
+        return ($width -gt 0 -and $height -gt 0 -and $width % 2 -eq 0 -and $height % 2 -eq 0)
+    } finally { $reader.Dispose(); $stream.Dispose() }
 }
 
 function Find-FFmpegNvenc {

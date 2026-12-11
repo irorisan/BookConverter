@@ -87,7 +87,16 @@ function Invoke-HybridEncode {
                 }
                 $valid = $false
                 if (-not $timedOut -and $code -eq 0) {
-                    try { Test-AvifOutput -Path $job.OutputPath; $valid=$true } catch { $valid=$false }
+                    try {
+                        Test-AvifOutput -Path $job.OutputPath
+                        if ($job.Backend -eq 'Gpu' -and -not (Test-GpuAvifEvenDimensions -Path $job.OutputPath)) {
+                            throw 'GPU AVIF spatial extents must have positive even dimensions'
+                        }
+                        $valid=$true
+                    } catch {
+                        $diagnostic=$_.Exception.Message
+                        $valid=$false
+                    }
                 }
                 if ($valid) {
                     $job.Entry.SourcePath=$job.OutputPath
@@ -108,7 +117,7 @@ function Invoke-HybridEncode {
                     $stats.Errors++
                     Remove-Item -LiteralPath $job.OutputPath -Force -ErrorAction SilentlyContinue
                     if ($job.Backend -eq 'Gpu') {
-                        Write-Warning "GPU failed; CPU fallback: $($job.Entry.EntryName) (code $code, timeout $timedOut)"
+                        Write-Warning "GPU failed; CPU fallback: $($job.Entry.EntryName) (code $code, timeout $timedOut) $diagnostic"
                         $job.Attempts=0
                         $fallback.Enqueue($job)
                         $cpuLimit=[Math]::Max(1,$CpuWorkers)

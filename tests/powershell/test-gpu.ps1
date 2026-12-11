@@ -15,6 +15,35 @@ foreach ($token in @('av1_nvenc', '-preset p7', '-f avif', '-pix_fmt yuv420p', '
     if (-not $args.Contains($token)) { throw "GPU encoder argument missing: $token" }
 }
 if ($args.Contains('-preset p4')) { throw 'Old GPU p4 preset must not be used' }
+
+# iOS regression: all GPU jobs share an explicit even-sized canvas and square pixels.
+if (-not $args.Contains('-vf "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:white,setsar=1"')) {
+    throw 'GPU encoder must pad odd dimensions and normalize SAR before NVENC'
+}
+# Minimal synthetic ISO BMFF containers: no real comic pages or encoder dependency.
+function New-TestBox([string]$Type, [byte[]]$Payload) {
+    $size=[BitConverter]::GetBytes([Net.IPAddress]::HostToNetworkOrder([int](8+$Payload.Length)))
+    return ,([byte[]]($size + [Text.Encoding]::ASCII.GetBytes($Type) + $Payload))
+}
+function New-TestGpuAvif([int]$Width,[int]$Height,[switch]$Missing) {
+    $dims=[byte[]](@(0,0,0,0) + [BitConverter]::GetBytes([Net.IPAddress]::HostToNetworkOrder($Width)) +
+        [BitConverter]::GetBytes([Net.IPAddress]::HostToNetworkOrder($Height)))
+    $props=if ($Missing) { New-TestBox 'free' ([byte[]]@()) } else { New-TestBox 'ispe' $dims }
+    $ipco=New-TestBox 'ipco' $props
+    $iprp=New-TestBox 'iprp' $ipco
+    $meta=New-TestBox 'meta' ([byte[]](@(0,0,0,0)+$iprp))
+    return ,([byte[]]((New-TestBox 'ftyp' ([Text.Encoding]::ASCII.GetBytes('avif0000'))) + $meta))
+}
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('BookConverterGpuGeometry_'+[Guid]::NewGuid().ToString('N')+'.avif')
+try {
+    foreach ($case in @(@(950,1500,$false,$true),@(949,1500,$false,$false),@(950,1499,$false,$false),@(0,1500,$false,$false),@(950,1500,$true,$false))) {
+        [IO.File]::WriteAllBytes($temp,(New-TestGpuAvif -Width $case[0] -Height $case[1] -Missing:$case[2]))
+        if ((Test-GpuAvifEvenDimensions -Path $temp) -ne $case[3]) { throw "Unexpected AVIF geometry result: $case" }
+    }
+    [IO.File]::WriteAllBytes($temp,[byte[]]@(0,0,0,100,109,101,116,97))
+    if (Test-GpuAvifEvenDimensions -Path $temp) { throw 'Truncated box accepted' }
+} finally { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+
 # The temporary benchmark selector and multi-output generator must be gone.
 foreach ($oldName in @('Get-GpuBenchmarkPreset', 'Get-GpuBatchProcessLimit', 'Get-GpuBatchEncodeArguments')) {
     if (Get-Command $oldName -CommandType Function -ErrorAction SilentlyContinue) {
